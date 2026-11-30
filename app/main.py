@@ -1,4 +1,6 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from typing import List, Optional
 import hashlib
 import os
@@ -11,7 +13,9 @@ from app.schemas import (
     RAGQueryRequest,
     RAGQueryResponse,
     PaperSummaryRequest,
-    PaperSummaryResponse
+    PaperSummaryResponse,
+    DocumentInfo,
+    DeleteDocumentResponse
 )
 from app.parser import PDFParser
 from app.services.chunker import DocumentChunker
@@ -22,7 +26,15 @@ from app.services.rag_service import RAGService
 app = FastAPI(
     title="AI Research Assistant - Backend",
     description="Backend service for scientific PDF parsing, chunking, FAISS vector search, and grounded RAG synthesis with citations.",
-    version="3.0.0"
+    version="4.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Initialize Services
@@ -41,12 +53,37 @@ if os.path.exists(VECTOR_STORE_DIR):
     else:
         print("Failed to load existing FAISS index or directory is empty.")
 
+@app.get("/")
+def serve_frontend():
+    index_path = os.path.join("static", "index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path)
+    return {"message": "AI Research Assistant API is running. Place static/index.html to enable the web UI."}
+
 @app.get("/health")
 def health_check():
     return {
         "status": "healthy",
         "index_vectors_count": vector_store.index.ntotal
     }
+
+@app.get("/api/documents", response_model=List[DocumentInfo])
+def list_documents():
+    """List all indexed research papers."""
+    return vector_store.list_papers()
+
+@app.delete("/api/documents/{paper_id}", response_model=DeleteDocumentResponse)
+def delete_document(paper_id: str):
+    """Delete an indexed paper and all its chunks from the vector store."""
+    deleted = vector_store.delete_paper(paper_id)
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found.")
+    vector_store.save(VECTOR_STORE_DIR)
+    return DeleteDocumentResponse(
+        status="deleted",
+        paper_id=paper_id,
+        deleted_chunks=deleted
+    )
 
 @app.post("/api/documents/parse", response_model=ParsedDocumentResponse)
 async def parse_pdf(file: UploadFile = File(...)):
