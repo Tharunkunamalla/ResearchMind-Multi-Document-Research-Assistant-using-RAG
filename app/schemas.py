@@ -67,5 +67,15 @@ class DeleteDocumentResponse(BaseModel):
     paper_id: str
     deleted_chunks: int
 
+class PaperComparisonRequest(BaseModel):
+    paper_ids: List[str] = Field(..., min_length=2)
+    aspect: Optional[str] = "methodology, datasets, and key results"
+
+class PaperComparisonResponse(BaseModel):
+    paper_ids: List[str]
+    titles: List[str]
+    aspect: str
+    comparison: str
+
 
 
