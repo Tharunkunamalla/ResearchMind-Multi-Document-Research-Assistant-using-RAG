@@ -72,6 +72,54 @@ class FAISSVectorStore:
         matching.sort(key=lambda x: (x.get("page_number", 1), x.get("chunk_id", "")))
         return matching
 
+    def list_papers(self) -> List[dict]:
+        """Returns a summary list of all indexed papers."""
+        papers: Dict[str, dict] = {}
+        for chunk in self.metadata.values():
+            pid = chunk.get("paper_id")
+            if not pid:
+                continue
+            if pid not in papers:
+                papers[pid] = {
+                    "paper_id": pid,
+                    "title": chunk.get("title") or pid,
+                    "chunk_count": 0,
+                    "sections": set()
+                }
+            papers[pid]["chunk_count"] += 1
+            if chunk.get("section"):
+                papers[pid]["sections"].add(chunk["section"])
+        return [
+            {
+                "paper_id": p["paper_id"],
+                "title": p["title"],
+                "chunk_count": p["chunk_count"],
+                "sections": sorted(p["sections"])
+            }
+            for p in papers.values()
+        ]
+
+    def delete_paper(self, paper_id: str) -> int:
+        """Removes all chunks for a paper_id and rebuilds the FAISS index."""
+        keep_ids = [idx for idx, c in sorted(self.metadata.items()) if c.get("paper_id") != paper_id]
+        deleted_count = len(self.metadata) - len(keep_ids)
+        if deleted_count == 0:
+            return 0
+
+        new_index = faiss.IndexFlatIP(self.dimension)
+        new_metadata: Dict[int, dict] = {}
+
+        if keep_ids:
+            vectors = np.vstack([self.index.reconstruct(idx) for idx in keep_ids]).astype('float32')
+            new_index.add(vectors)
+            for new_idx, old_idx in enumerate(keep_ids):
+                new_metadata[new_idx] = self.metadata[old_idx]
+
+        self.index = new_index
+        self.metadata = new_metadata
+        self.current_id = len(keep_ids)
+        return deleted_count
+
 
     def save(self, directory: str):
         os.makedirs(directory, exist_ok=True)
