@@ -15,7 +15,9 @@ from app.schemas import (
     PaperSummaryRequest,
     PaperSummaryResponse,
     DocumentInfo,
-    DeleteDocumentResponse
+    DeleteDocumentResponse,
+    PaperComparisonRequest,
+    PaperComparisonResponse
 )
 from app.parser import PDFParser
 from app.services.chunker import DocumentChunker
@@ -219,5 +221,23 @@ async def summarize_paper(request: PaperSummaryRequest):
         raise HTTPException(
             status_code=500,
             detail=f"An error occurred during summarization: {str(e)}"
+        )
+
+@app.post("/api/research/compare", response_model=PaperComparisonResponse)
+async def compare_papers(request: PaperComparisonRequest):
+    """
+    Compare two or more indexed papers along a specified research aspect.
+    """
+    try:
+        return rag_service.compare_papers(
+            paper_ids=request.paper_ids,
+            aspect=request.aspect
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"An error occurred during comparison: {str(e)}"
         )
 
