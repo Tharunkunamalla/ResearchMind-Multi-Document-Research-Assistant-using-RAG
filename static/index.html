@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Research Assistant</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --danger: #ef4444;
+      --success: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    aside {
+      width: 320px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+      gap: 16px;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      overflow-y: auto;
+      gap: 20px;
+    }
+    h1 { font-size: 1.25rem; font-weight: 600; color: var(--accent); }
+    h2 { font-size: 0.95rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .upload-box {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .upload-box:hover { border-color: var(--accent); }
+    .upload-box input { display: none; }
+    .btn {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-sm { padding: 4px 8px; font-size: 0.75rem; }
+    .btn-danger { background: var(--danger); color: white; }
+    .paper-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .paper-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .paper-header { display: flex; align-items: flex-start; gap: 8px; }
+    .paper-title { font-size: 0.875rem; font-weight: 600; flex: 1; word-break: break-word; }
+    .paper-meta { font-size: 0.75rem; color: var(--muted); }
+    .paper-actions { display: flex; gap: 6px; }
+    .query-bar {
+      display: flex;
+      gap: 10px;
+      background: var(--panel);
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .query-bar input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      line-height: 1.6;
+    }
+    .citation-list {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .citation-item {
+      background: var(--bg);
+      border-left: 3px solid var(--accent);
+      padding: 10px 14px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+    }
+    .citation-meta { color: var(--accent); font-weight: 600; margin-bottom: 4px; }
+    .status { font-size: 0.8rem; color: var(--muted); }
+    .findings { margin-top: 10px; padding-left: 20px; }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>AI Research Assistant</h1>
+    <label class="upload-box">
+      <input type="file" id="pdfInput" accept=".pdf" />
+      <div>📄 Click to upload PDF</div>
+      <div class="status" id="uploadStatus">Ready</div>
+    </label>
+    <h2>Indexed Papers</h2>
+    <div class="paper-list" id="paperList">
+      <div class="status">Loading papers...</div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="query-bar">
+      <input type="text" id="queryInput" placeholder="Ask a question across your research papers..." />
+      <button class="btn" id="askBtn" onclick="askQuestion()">Ask</button>
+    </div>
+    <div id="outputArea">
+      <div class="card status">Upload a PDF on the left, then ask a question or click Summarize on any paper.</div>
+    </div>
+  </main>
+
+  <script>
+    const API = "";
+
+    async function loadPapers() {
+      const res = await fetch(`${API}/api/documents`);
+      const papers = await res.json();
+      const list = document.getElementById("paperList");
+      if (!papers.length) {
+        list.innerHTML = '<div class="status">No papers indexed yet.</div>';
+        return;
+      }
+      list.innerHTML = papers.map(p => `
+        <div class="paper-card">
+          <div class="paper-header">
+            <input type="checkbox" class="paper-select" value="${p.paper_id}" title="Scope query to this paper" />
+            <div class="paper-title">${escapeHtml(p.title)}</div>
+          </div>
+          <div class="paper-meta">${p.chunk_count} chunks • ${p.sections.length} sections</div>
+          <div class="paper-actions">
+            <button class="btn btn-sm" onclick="summarizePaper('${p.paper_id}')">Summarize</button>
+            <button class="btn btn-sm btn-danger" onclick="deletePaper('${p.paper_id}')">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("pdfInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const status = document.getElementById("uploadStatus");
+      status.textContent = "Indexing...";
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const res = await fetch(`${API}/api/documents/index`, { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        status.textContent = `${data.status}: ${data.chunk_count} chunks`;
+        await loadPapers();
+      } catch (err) {
+        status.textContent = `Error: ${err.message}`;
+      }
+      e.target.value = "";
+    });
+
+    async function askQuestion() {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) return;
+      const selected = Array.from(document.querySelectorAll(".paper-select:checked")).map(cb => cb.value);
+      const out = document.getElementById("outputArea");
+      const btn = document.getElementById("askBtn");
+      btn.disabled = true;
+      out.innerHTML = '<div class="card status">Searching and synthesizing answer...</div>';
+      try {
+        const res = await fetch(`${API}/api/research/query`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, top_k: 5, paper_ids: selected.length ? selected : null })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Query failed");
+        out.innerHTML = `
+          <div class="card">
+            <h2>Answer</h2>
+            <p style="margin-top:8px; white-space: pre-wrap;">${escapeHtml(data.answer)}</p>
+            <div class="citation-list">
+              <h2>Citations (${data.citations.length})</h2>
+              ${data.citations.map(c => `
+                <div class="citation-item">
+                  <div class="citation-meta">[${c.citation_id}] ${escapeHtml(c.title)} — ${escapeHtml(c.section)} (p.${c.page_number}, score: ${c.score.toFixed(3)})</div>
+                  <div>${escapeHtml(c.snippet)}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        out.innerHTML = `<div class="card status" style="color:var(--danger)">Error: ${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function summarizePaper(paperId) {
+      const out = document.getElementById("outputArea");
+      out.innerHTML = '<div class="card status">Generating paper summary...</div>';
+      try {
+        const res = await fetch(`${API}/api/research/summarize`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paper_id: paperId })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Summarization failed");
+        out.innerHTML = `
+          <div class="card">
+            <h2>Summary: ${escapeHtml(data.title)}</h2>
+            <p style="margin-top:8px; white-space: pre-wrap;">${escapeHtml(data.summary)}</p>
+            <h2 style="margin-top:16px;">Key Findings</h2>
+            <ul class="findings">
+              ${data.key_findings.map(f => `<li>${escapeHtml(f)}</li>`).join("")}
+            </ul>
+          </div>
+        `;
+      } catch (err) {
+        out.innerHTML = `<div class="card status" style="color:var(--danger)">Error: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function deletePaper(paperId) {
+      await fetch(`${API}/api/documents/${paperId}`, { method: "DELETE" });
+      await loadPapers();
+    }
+
+    document.getElementById("queryInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") askQuestion();
+    });
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    loadPapers();
+  </script>
+</body>
+</html>
