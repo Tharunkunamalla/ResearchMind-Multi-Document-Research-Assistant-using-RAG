@@ -138,6 +138,7 @@
       <div class="status" id="uploadStatus">Ready</div>
     </label>
     <h2>Indexed Papers</h2>
+    <button class="btn btn-sm" onclick="compareSelected()">Compare Selected (2+)</button>
     <div class="paper-list" id="paperList">
       <div class="status">Loading papers...</div>
     </div>
@@ -265,6 +266,33 @@
     async function deletePaper(paperId) {
       await fetch(`${API}/api/documents/${paperId}`, { method: "DELETE" });
       await loadPapers();
+    }
+
+    async function compareSelected() {
+      const selected = Array.from(document.querySelectorAll(".paper-select:checked")).map(cb => cb.value);
+      const out = document.getElementById("outputArea");
+      if (selected.length < 2) {
+        out.innerHTML = '<div class="card status" style="color:var(--danger)">Select at least 2 papers using the checkboxes to compare.</div>';
+        return;
+      }
+      out.innerHTML = '<div class="card status">Comparing selected papers...</div>';
+      try {
+        const res = await fetch(`${API}/api/research/compare`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paper_ids: selected })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Comparison failed");
+        out.innerHTML = `
+          <div class="card">
+            <h2>Comparison (${data.titles.map(escapeHtml).join(" vs. ")})</h2>
+            <p style="margin-top:8px; white-space: pre-wrap;">${escapeHtml(data.comparison)}</p>
+          </div>
+        `;
+      } catch (err) {
+        out.innerHTML = `<div class="card status" style="color:var(--danger)">Error: ${escapeHtml(err.message)}</div>`;
+      }
     }
 
     document.getElementById("queryInput").addEventListener("keydown", (e) => {
