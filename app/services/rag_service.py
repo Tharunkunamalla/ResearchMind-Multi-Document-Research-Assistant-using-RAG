@@ -4,7 +4,7 @@ from typing import List, Dict, Optional, Tuple
 from dotenv import load_dotenv
 
 from app.services.vector_store import FAISSVectorStore
-from app.schemas import Citation, RAGQueryResponse, PaperSummaryResponse
+from app.schemas import Citation, RAGQueryResponse, PaperSummaryResponse, PaperComparisonResponse
 
 load_dotenv()
 
@@ -244,4 +244,43 @@ class RAGService:
             summary=summary_text,
             key_findings=key_findings,
             sections_summarized=sections_summarized
+        )
+
+    def compare_papers(self, paper_ids: List[str], aspect: Optional[str] = None) -> PaperComparisonResponse:
+        """
+        Compares two or more indexed papers along a specified research aspect.
+        """
+        if len(paper_ids) < 2:
+            raise ValueError("At least 2 paper_ids are required for comparison.")
+
+        aspect_text = aspect or "methodology, datasets, and key results"
+        titles: List[str] = []
+        paper_blocks: List[str] = []
+
+        for pid in paper_ids:
+            chunks = self.vector_store.get_chunks_by_paper_id(pid)
+            if not chunks:
+                raise ValueError(f"Paper with ID '{pid}' not found in vector store.")
+            title = chunks[0].get("title", pid)
+            titles.append(title)
+            combined = " ".join(c.get("text", "") for c in chunks[:8])
+            paper_blocks.append(f"### Paper: {title} (ID: {pid})\n{combined}")
+
+        system_prompt = (
+            "You are an expert scientific reviewer. Compare the provided research papers "
+            "objectively, highlighting similarities, differences, strengths, and limitations."
+        )
+        user_prompt = (
+            f"Compare the following {len(paper_ids)} papers focusing on: {aspect_text}\n\n"
+            + "\n\n".join(paper_blocks)
+            + "\n\nProvide a structured comparison with clear headings for each dimension."
+        )
+
+        comparison_text = self._generate_llm_response(system_prompt, user_prompt)
+
+        return PaperComparisonResponse(
+            paper_ids=paper_ids,
+            titles=titles,
+            aspect=aspect_text,
+            comparison=comparison_text
         )
