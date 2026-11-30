@@ -56,4 +56,16 @@ class PaperSummaryResponse(BaseModel):
     key_findings: List[str]
     sections_summarized: List[str]
 
+class DocumentInfo(BaseModel):
+    paper_id: str
+    title: str
+    chunk_count: int
+    sections: List[str]
+
+class DeleteDocumentResponse(BaseModel):
+    status: str
+    paper_id: str
+    deleted_chunks: int
+
+
 
