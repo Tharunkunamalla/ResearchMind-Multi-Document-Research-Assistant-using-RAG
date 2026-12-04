@@ -230,9 +230,22 @@ class RAGService:
         
         summary_text = self._generate_llm_response(system_prompt, user_prompt)
         
-        # Extract key findings if possible, or build structured bullets
+        # Split executive summary from key findings section so they aren't duplicated
+        clean_summary = summary_text
+        findings_source = summary_text
+        split_match = re.split(
+            r"\n+(?:\*{0,2}|#{1,4}\s*)(?:Key Findings(?:\s*/\s*Takeaways)?|Takeaways)\*{0,2}:?\s*\n+",
+            summary_text,
+            maxsplit=1,
+            flags=re.IGNORECASE
+        )
+        if len(split_match) == 2:
+            clean_summary = split_match[0].strip()
+            findings_source = split_match[1].strip()
+        
+        # Extract key findings from bullet points, or fallback to section extracts
         key_findings = []
-        findings_matches = re.findall(r"(?:-|\*|\d+\.)\s+(.+)", summary_text)
+        findings_matches = re.findall(r"^(?:-|\*)\s+(.+)", findings_source, flags=re.MULTILINE)
         if findings_matches:
             key_findings = [f.strip() for f in findings_matches if len(f.strip()) > 15][:5]
         else:
@@ -245,7 +258,7 @@ class RAGService:
         return PaperSummaryResponse(
             paper_id=paper_id,
             title=title,
-            summary=summary_text,
+            summary=clean_summary,
             key_findings=key_findings,
             sections_summarized=sections_summarized
         )

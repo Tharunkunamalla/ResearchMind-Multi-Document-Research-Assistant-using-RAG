@@ -218,7 +218,7 @@
         out.innerHTML = `
           <div class="card">
             <h2>Answer</h2>
-            <p style="margin-top:8px; white-space: pre-wrap;">${escapeHtml(data.answer)}</p>
+            <p style="margin-top:8px; white-space: pre-wrap;">${renderMarkdown(data.answer)}</p>
             <div class="citation-list">
               <h2>Citations (${data.citations.length})</h2>
               ${data.citations.map(c => `
@@ -251,10 +251,10 @@
         out.innerHTML = `
           <div class="card">
             <h2>Summary: ${escapeHtml(data.title)}</h2>
-            <p style="margin-top:8px; white-space: pre-wrap;">${escapeHtml(data.summary)}</p>
+            <p style="margin-top:8px; white-space: pre-wrap;">${renderMarkdown(data.summary)}</p>
             <h2 style="margin-top:16px;">Key Findings</h2>
             <ul class="findings">
-              ${data.key_findings.map(f => `<li>${escapeHtml(f)}</li>`).join("")}
+              ${data.key_findings.map(f => `<li>${renderMarkdown(f)}</li>`).join("")}
             </ul>
           </div>
         `;
@@ -287,7 +287,7 @@
         out.innerHTML = `
           <div class="card">
             <h2>Comparison (${data.titles.map(escapeHtml).join(" vs. ")})</h2>
-            <p style="margin-top:8px; white-space: pre-wrap;">${escapeHtml(data.comparison)}</p>
+            <p style="margin-top:8px; white-space: pre-wrap;">${renderMarkdown(data.comparison)}</p>
           </div>
         `;
       } catch (err) {
@@ -301,6 +301,15 @@
 
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function renderMarkdown(str) {
+      let html = escapeHtml(str);
+      html = html.replace(/^#{1,4}\s+(.+)$/gm, "<strong>$1</strong>");
+      html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      html = html.replace(/\*(.+?)\*/g, "<em>$1</em>");
+      html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+      return html;
     }
 
     loadPapers();
