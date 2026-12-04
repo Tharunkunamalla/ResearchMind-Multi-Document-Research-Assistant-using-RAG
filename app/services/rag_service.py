@@ -204,13 +204,17 @@ class RAGService:
             
         sections_summarized = list(sections_map.keys())
         
-        # Build prompt for summarization
+        # Build prompt for summarization, capping total length to stay within LLM TPM limits
+        max_total_chars = 16000
+        per_section_budget = max(500, max_total_chars // max(1, len(sections_map)))
         aggregated_content = []
         for sec, texts in sections_map.items():
             combined = " ".join(texts)
+            if len(combined) > per_section_budget:
+                combined = combined[:per_section_budget] + "... [truncated]"
             aggregated_content.append(f"### Section: {sec.upper()}\n{combined}")
             
-        full_paper_text = "\n\n".join(aggregated_content)
+        full_paper_text = "\n\n".join(aggregated_content)[:max_total_chars]
         
         system_prompt = (
             "You are an expert research synthesizer. Given the sections of a scientific research paper, "
